@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>星隙闪避</title>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{background:#050512;overflow:hidden}
+        #game{width:100vw;height:100vh;position:relative}
+        #player{width:50px;height:50px;border-radius:50%;background:radial-gradient(circle,#87ceff,#2058aa);box-shadow:0 0 20px #69b8ff;position:absolute;bottom:80px;left:50%;transform:translateX(-50%)}
+        .obstacle{width:35px;height:35px;border-radius:50%;background:radial-gradient(circle,#774499,#2b1044);box-shadow:0 0 15px #9955cc;position:absolute}
+        .particle{width:8px;height:8px;border-radius:50%;background:#b8e0ff;position:absolute;pointer-events:none}
+        #info{position:absolute;top:10px;left:10px;color:#fff;font-size:18px;z-index:5}
+        #tip{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.75);color:#fff;font-size:24px;z-index:10}
+        .hide{display:none}
+        #control{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;gap:40px}
+        #control button{width:70px;height:70px;border-radius:50%;border:none;background:#224477;color:#fff;font-size:24px}
+    </style>
+</head>
+<body>
+    <div id="game">
+        <div id="info">分数：<span id="score">0</span>｜等级：<span id="level">1</span>｜最高分：<span id="best">0</span></div>
+        <div id="player"></div>
+        <div id="tip">
+            <div>星隙闪避</div>
+            <div style="font-size:16px;margin:10px 0">← → 或 A D 移动，躲避陨石</div>
+            <div id="tipText">点击开始</div>
+        </div>
+        <div id="control">
+            <button id="btnL">←</button>
+            <button id="btnR">→</button>
+        </div>
+    </div>
+    <script>
+        const player = document.getElementById('player');
+        const scoreText = document.getElementById('score');
+        const levelText = document.getElementById('level');
+        const bestText = document.getElementById('best');
+        const tipBox = document.getElementById('tip');
+        const tipText = document.getElementById('tipText');
+        const gameBox = document.getElementById('game');
+        const btnL = document.getElementById('btnL');
+        const btnR = document.getElementById('btnR');
+
+        let score = 0;
+        let level = 1;
+        let best = Number(localStorage.getItem('bestScore')) || 0;
+        let gameRun = false;
+        let playerX = window.innerWidth / 2;
+        const speed = 7;
+        let obstacles = [];
+        let particles = [];
+        let fallSpeed = 3;
+        const keys = {left:false,right:false};
+
+        bestText.innerText = best;
+
+        function setPlayerPos(){
+            player.style.left = playerX + 'px';
+        }
+        setPlayerPos();
+
+        //键盘
+        document.addEventListener('keydown',e=>{
+            if(e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left=true;
+            if(e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right=true;
+        })
+        document.addEventListener('keyup',e=>{
+            if(e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left=false;
+            if(e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right=false;
+        })
+        //触屏按钮
+        btnL.onmousedown = btnL.ontouchstart = ()=>keys.left=true;
+        btnL.onmouseup = btnL.ontouchend = ()=>keys.left=false;
+        btnR.onmousedown = btnR.ontouchstart = ()=>keys.right=true;
+        btnR.onmouseup = btnR.ontouchend = ()=>keys.right=false;
+
+        //生成陨石
+        function createObstacle(){
+            const o = document.createElement('div');
+            o.className = 'obstacle';
+            const w = 35;
+            const x = Math.random()*(window.innerWidth - w);
+            o.style.left = x + 'px';
+            o.style.top = '-40px';
+            gameBox.appendChild(o);
+            obstacles.push({el:o,x,y:-40,w});
+        }
+
+        //爆炸粒子
+        function burst(x,y){
+            for(let i=0;i<12;i++){
+                const p = document.createElement('div');
+                p.className='particle';
+                p.style.left = x + 'px';
+                p.style.top = y + 'px';
+                gameBox.appendChild(p);
+                particles.push({el:p,x,y,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8});
+            }
+        }
+
+        //碰撞检测
+        function hit(a,b){
+            return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.w && a.y + a.w > b.y;
+        }
+
+        function resetGame(){
+            score = 0;
+            level = 1;
+            fallSpeed = 3;
+            scoreText.innerText = score;
+            levelText.innerText = level;
+            obstacles.forEach(o=>o.el.remove());
+            particles.forEach(p=>p.el.remove());
+            obstacles = [];
+            particles = [];
+            gameRun = true;
+            tipBox.classList.add('hide');
+        }
+
+        tipBox.onclick = resetGame;
+
+        function gameLoop(){
+            if(gameRun){
+                if(keys.left) playerX -= speed;
+                if(keys.right) playerX += speed;
+                playerX = Math.max(25, Math.min(window.innerWidth - 25, playerX));
+                setPlayerPos();
+
+                //更新陨石
+                for(let i = obstacles.length -1; i >=0; i--){
+                    const o = obstacles[i];
+                    o.y += fallSpeed;
+                    o.el.style.top = o.y + 'px';
+                    const playerRect = {x:playerX - 25, y:window.innerHeight - 130, w:50};
+                    if(hit(playerRect, {x:o.x,y:o.y,w:35})){
+                        gameRun = false;
+                        burst(o.x+17,o.y+17);
+                        if(score > best){
+                            best = score;
+                            localStorage.setItem('bestScore',best);
+                            bestText.innerText = best;
+                        }
+                        tipText.innerText = '游戏结束，点击重新开始';
+                        tipBox.classList.remove('hide');
+                    }
+                    if(o.y > window.innerHeight){
+                        o.el.remove();
+                        obstacles.splice(i,1);
+                        score +=1;
+                        scoreText.innerText = score;
+                        if(score % 8 === 0){
+                            level +=1;
+                            levelText.innerText = level;
+                            fallSpeed +=0.4;
+                        }
+                    }
+                }
+                //粒子更新
+                for(let i = particles.length -1; i >=0; i--){
+                    const p = particles[i];
+                    p.x += p.vx; p.y += p.vy;
+                    p.el.style.left = p.x + 'px';
+                    p.el.style.top = p.y + 'px';
+                    p.vy += 0.2;
+                    if(p.y > window.innerHeight){
+                        p.el.remove();
+                        particles.splice(i,1);
+                    }
+                }
+                //随机生成
+                if(Math.random() < 0.018) createObstacle();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+        gameLoop();
+    </script>
+</body>
+</html>
